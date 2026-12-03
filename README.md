@@ -2,9 +2,9 @@
 ws-edn in calcit-js
 ----
 
-### 0.3.13（候选）
+### 0.3.14（候选）
 
-配对 Calcit / `@calcit/procs` 0.58.0、正式 Cumulo Util 0.0.61 和 JS-FFI 0.2.35。下游需统一依赖并重新生成浏览器及 Node 代码；协议和回调合同保持不变，正式 tag 发布前为候选。
+配对 Calcit / `@calcit/procs` 0.58.1、正式 Cumulo Util 0.0.62 和 JS-FFI 0.2.36。下游需统一依赖并重新生成浏览器及 Node 代码；协议和回调合同保持不变，正式 tag 发布前为候选。
 
 ### 0.3.12（候选）
 
