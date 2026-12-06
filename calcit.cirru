@@ -15,7 +15,7 @@
     'ws-edn.app.page $ %{} 'FileEntry
       :defs $ {}
         'main! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn main! () (println |start) (load-console-formatter!)
+          :code $ quote $ defn main! () (println |start) (calcit.js/load-console-formatter!)
             let
                 on-open $ fn (event)
                   hint-fn $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
@@ -52,7 +52,7 @@
     'ws-edn.app.server $ %{} 'FileEntry
       :defs $ {}
         'main! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn main! () (println |started) (load-console-formatter!)
+          :code $ quote $ defn main! () (println |started) (calcit.js/load-console-formatter!)
             let
                 on-listening $ fn () (println "|server listening") &unit
                 on-open $ fn (sid socket)
@@ -501,7 +501,7 @@
                       :socket-factory client
                       :url client
                   reset! state-ref $ WsClientState :generation generation :phase (WsConnectionPhase :connecting) :socket $ Some socket
-                  set! (.-onopen socket)
+                  calcit.js/set! (.-onopen socket)
                     fn (event)
                       hint-fn $ Fn js-ffi.browser/EventHost $ -> Unit
                       when (generation-current? @state-ref generation) (cancel-client-reconnect! client)
@@ -523,7 +523,7 @@
                               (:some callback) (callback event)
                               (:none) &unit
                       , &unit
-                  set! (.-onmessage socket)
+                  calcit.js/set! (.-onmessage socket)
                     fn (event)
                       hint-fn $ Fn BrowserMessageEventHost $ -> Unit
                       when (generation-current? @state-ref generation) (renew-client-heartbeat! client generation)
@@ -540,11 +540,11 @@
                                 (:ok data) (callback data)
                                 (:err message)
                                   let
-                                      failure $ new js/Error message
+                                      failure $ calcit.js/new js/Error message
                                     if (notify-client-error! client failure) &unit $ raise message
                           (:none) &unit
                       , &unit
-                  set! (.-onclose socket)
+                  calcit.js/set! (.-onclose socket)
                     fn (event)
                       hint-fn $ Fn js-ffi.browser/EventHost $ -> Unit
                       when (generation-current? @state-ref generation) (cancel-client-heartbeat! client)
@@ -564,7 +564,7 @@
                                 (:none) &unit
                           when (not explicit-close?) (schedule-client-reconnect! client)
                       , &unit
-                  set! (.-onerror socket)
+                  calcit.js/set! (.-onerror socket)
                     fn (error)
                       hint-fn $ Fn js-ffi.browser/EventHost $ -> Unit
                       when (generation-current? @state-ref generation) (js/console.error |Failed-to-establish-WebSocket-connection error) (notify-client-error! client error)
@@ -835,7 +835,7 @@
               (:none) &unit
             let
                 client $ create-client-with! ws-url options $ fn (url)
-                  js-cast (new js/WebSocket url) 'ws-edn.client/BrowserWebSocketHost
+                  js-cast (calcit.js/new js/WebSocket url) 'ws-edn.client/BrowserWebSocketHost
               install-browser-lifecycle! client
               assert-type client WsClient
               reset! *global-client $ Some client
@@ -856,7 +856,7 @@
               (:none) &unit
             let
                 client $ create-client-with-typed! url config callbacks $ fn (socket-url)
-                  js-cast (new js/WebSocket socket-url) 'ws-edn.client/BrowserWebSocketHost
+                  js-cast (calcit.js/new js/WebSocket socket-url) 'ws-edn.client/BrowserWebSocketHost
               install-browser-lifecycle! client
               reset! *global-client $ Some client
               , client
@@ -1337,7 +1337,7 @@
                       match key-path
                         (:some key-file)
                           let
-                              ssl-options $ &js-object :key (fs/readFileSync key-file) :cert $ fs/readFileSync cert-file
+                              ssl-options $ calcit.js/&js-object :key (fs/readFileSync key-file) :cert $ fs/readFileSync cert-file
                               raw-server $ https/createServer ssl-options $ fn (req res)
                                 write-health-response! $ js-cast res 'NodeHttpResponseHost
                               server $ js-cast raw-server 'NodeHttpServerHost
@@ -1349,14 +1349,14 @@
                               (:none)
                                 .listen server port $ fn () $ println "|server at" port
                             js-cast
-                              new WebSocketServer $ &js-object :server server :path |/
+                              calcit.js/new WebSocketServer $ calcit.js/&js-object :server server :path |/
                               , 'NodeWebSocketServerHost
                         (:none) (raise "|missing SSL key")
                     (:none)
                       js-cast
-                        new WebSocketServer $ match host
-                          (:some hostname) (&js-object :port port :host hostname)
-                          (:none) (&js-object :port port)
+                        calcit.js/new WebSocketServer $ match host
+                          (:some hostname) (calcit.js/&js-object :port port :host hostname)
+                          (:none) (calcit.js/&js-object :port port)
                         , 'NodeWebSocketServerHost
                 .on-connection wss |connection $ fn (socket req) (maintain-socket-typed! socket options callbacks) &unit
                 .on-listening wss |listening $ fn ()
@@ -1409,7 +1409,7 @@
           :doc "|Returns the current JavaScript time as an ISO string through the typed Date adapter."
           :code $ quote $ defn current-iso-time! ()
             let
-                date $ js-cast (new js/Date) 'DateHost
+                date $ js-cast (calcit.js/new js/Date) 'DateHost
               match
                 try-decode-map-as (.to-iso-string date) 'String
                 (:ok text) text
