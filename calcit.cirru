@@ -39,7 +39,9 @@
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            ws-set-on-data! $ fn (data) (println "|reloaded 8:" data)
+            ws-set-on-data! $ fn (data)
+              hint-fn $ Fn T (-> Unit) (:generics T) (:features :io)
+              println "|reloaded 8:" data
             println |reload
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :state)
