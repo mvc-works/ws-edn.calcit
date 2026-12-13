@@ -8,6 +8,7 @@ import { get } from "node:https";
 import { WebSocket as NodeWebSocket } from "ws";
 import test from "node:test";
 import * as c from "../out-page/calcit.core.mjs";
+import { $ednParseValue } from "../out-page/$runtime.mjs";
 import * as client from "../out-page/ws-edn.client.mjs";
 import * as server from "../js-out/ws-edn.server.mjs";
 
@@ -88,11 +89,11 @@ test(`${typed ? "typed" : "legacy"} callbacks preserve EDN payloads and distinct
   assert.notEqual(ids[0], ids[1]);
   assert.ok(ids.every(sid => sid.length > 0));
   const payloads = [
-    c.parse_cirru_edn("{} (:message |中文) (:items $ [] 1 |two) (:optional nil)"),
-    c.parse_cirru_edn(":: :reply $ {} (:count 2) (:ok true)"),
+    $ednParseValue("{} (:message |中文) (:items $ [] 1 |two) (:optional nil)").fields[0],
+    $ednParseValue("[] :reply $ {} (:count 2) (:ok true)").fields[0],
   ];
   for (let index = 0; index < clients.length; index += 1) {
-    assert.equal(client.client_send(clients[index], payloads[index]).tag.value, "sent");
+    assert.equal(client.client_send(clients[index], payloads[index]).tag, "sent");
   }
   await waitFor(() => incoming.length === 2 && replies.every(values => values.length === 1), "EDN echoes");
   for (let index = 0; index < clients.length; index += 1) {
@@ -116,7 +117,7 @@ test(`${typed ? "typed" : "legacy"} callbacks preserve EDN payloads and distinct
     assert.equal(replies[index].length, 1);
     assert.match(messageErrors[index][0].message, /^\[ws-edn\/message\] invalid Cirru EDN$/);
     assert.doesNotMatch(messageErrors[index][0].message, /private-wire-token|:token/);
-    assert.equal(client.client_send(clients[index], payloads[index]).tag.value, "sent");
+    assert.equal(client.client_send(clients[index], payloads[index]).tag, "sent");
   }
   await waitFor(() => incoming.length === 4 && replies.every(values => values.length === 2), "valid echoes after errors");
   for (let index = 0; index < clients.length; index += 1) {
@@ -124,7 +125,7 @@ test(`${typed ? "typed" : "legacy"} callbacks preserve EDN payloads and distinct
     assert.equal(messageErrors[index].length, 1);
   }
   for (const connection of clients) client.client_close_$x_(connection);
-  await waitFor(() => c._$n_map_$o_count(c.deref(server._$s_global_connections)) === 0, "session cleanup");
+  await waitFor(() => c.deref(server._$s_global_connections).size === 0, "session cleanup");
   assert.deepEqual(closed.map(([sid]) => sid).sort(), [...ids].sort());
   assert.ok(closed.every(([, code]) => Number.isInteger(code)));
 });
@@ -204,7 +205,8 @@ test("typed client callbacks receive open, payload, parse error and close", { ti
   const socket = [...wss.clients][0];
   socket.send("do |typed-message");
   await waitFor(() => received.length === 1, "typed data");
-  assert.deepEqual(received, ["typed-message"]);
+  assert.deepEqual(received.map(v => v.fields?.[0]), ["typed-message"]);
+  assert.equal(received[0].tag, "string");
   socket.send("{} $ :token $ private-wire-token-typed");
   await waitFor(() => errors.length === 1, "typed parse error");
   assert.match(errors[0].message, /^\[ws-edn\/message\] invalid Cirru EDN$/);
@@ -214,7 +216,8 @@ test("typed client callbacks receive open, payload, parse error and close", { ti
   const reconnected = [...wss.clients].find(peer => peer !== socket);
   reconnected.send("do |after-reconnect");
   await waitFor(() => received.length === 2, "typed data after reconnect");
-  assert.deepEqual(received, ["typed-message", "after-reconnect"]);
+  assert.deepEqual(received.map(v => v.fields?.[0]), ["typed-message", "after-reconnect"]);
+  assert.deepEqual(received.map(v => v.tag), ["string", "string"]);
   client.client_close_$x_(connection);
   await waitFor(() => closed.length === 1, "typed client close");
   assert.equal(closed[0].type, "close");
