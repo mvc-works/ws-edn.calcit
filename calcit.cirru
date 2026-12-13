@@ -25,7 +25,8 @@
                 on-data $ fn (data) (js/console.log |data data) &unit
                 on-close $ fn (event) (println |close) &unit
               ws-edn.client/ws-connect-typed! (do |wss://localhost:5001 |ws://localhost:9001)
-                ws-edn.client/ClientConfig :retry-base-ms None :retry-max-ms None :retry-jitter None :heartbeat-timeout-ms None :class-mapper $ {} $ :Track (Track :message | :time |)
+                ws-edn.client/ClientConfig :retry-base-ms None :retry-max-ms None :retry-jitter None :heartbeat-timeout-ms None :class-mapper $ {} $ :Track
+                  any:box $ Track :message | :time |
                 ws-edn.client/ClientCallbacks :on-open (Some on-open) :on-close (Some on-close) :on-error None :on-data $ Some on-data
             js/setInterval
               fn ()
@@ -65,7 +66,8 @@
                 on-data $ fn (sid data) (js/console.log "|just data" sid data) &unit
                 on-close $ fn (sid code) (println |close sid) &unit
               ws-edn.server/wss-serve-typed! 9001
-                ws-edn.server/ServerConfig :host None :cert None :key None :class-mapper $ {} $ :Track (Track :message | :time |)
+                ws-edn.server/ServerConfig :host None :cert None :key None :class-mapper $ {} $ :Track
+                  any:box $ Track :message | :time |
                 ws-edn.server/ServerCallbacks :on-listening (Some on-listening) :on-open (Some on-open) :on-data (Some on-data) :on-close (Some on-close) :on-error None
             js/setInterval
               fn () (println |heartbeat)
@@ -99,7 +101,7 @@
           :schema $ quote $ Ref (Option WsClient)
         'BrowserMessageEventHost $ %{} 'CodeEntry
           :doc "|Typed message-event payload exposed by browser WebSocket callbacks."
-          :code $ quote $ deftrait BrowserMessageEventHost (:data 'Dynamic)
+          :code $ quote $ deftrait BrowserMessageEventHost (:data 'JsValue)
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
           :schema $ quote Trait
@@ -125,7 +127,7 @@
             :on-open $ Option $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
             :on-close $ Option $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
             :on-error $ Option $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
-            :on-data $ Option $ Fn Dynamic (-> Unit) (:features :io :js-ffi :state)
+            :on-data $ Option $ Fn EdnValue (-> Unit) (:features :io :js-ffi :state)
           :examples $ []
           :schema $ quote StructDef
         'ClientConfig $ %{} 'CodeEntry (:doc |)
@@ -134,7 +136,7 @@
             :retry-max-ms $ Option Number
             :retry-jitter $ Option Number
             :heartbeat-timeout-ms $ Option Number
-            :class-mapper $ Map Tag Dynamic
+            :class-mapper $ Map Tag Any
           :examples $ []
           :schema $ quote StructDef
         'WsClient $ %{} 'CodeEntry
@@ -142,10 +144,10 @@
           :code $ quote $ defstruct WsClient
             :state $ Ref WsClientState
             :url String
-            :options $ Map Tag Dynamic
+            :options $ Map Tag Number
             :callbacks ClientCallbackMode
             :on-data $ Ref $ Option
-              Fn Dynamic (-> Unit) (:features :state :io :js-ffi)
+              Fn EdnValue (-> Unit) (:features :state :io :js-ffi)
             :socket-factory $ Fn String (-> ws-edn.client/BrowserWebSocketHost) (:features :js-ffi)
             :lifecycle-cleanup $ Ref $ Option
               Fn $ -> Unit
@@ -160,7 +162,7 @@
         'WsClientOps $ %{} 'CodeEntry (:doc "|Method contract for browser WebSocket clients.")
           :code $ quote $ deftrait WsClientOps
             .connected? $ Fn Self (-> Bool) (:features :state)
-            .send $ Fn Self D (-> WsSendOutcome) (:generics D) (:features :js-ffi :state)
+            .send $ Fn Self D (-> ws-edn.client/WsSendOutcome) (:generics D) (:features :js-ffi :state)
             .close $ Fn Self (-> Unit) (:features :js-ffi :state)
             .reconnect $ Fn Self (-> Unit) (:features :js-ffi :state)
           :examples $ []
@@ -453,9 +455,7 @@
         'client-typed-options $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn client-typed-options (config callbacks)
             let
-                initial $ assert-type
-                  {} $ :class-mapper $ :class-mapper config
-                  Map Tag Dynamic
+                initial $ assert-type ({}) (Map Tag Number)
                 base $ match (:retry-base-ms config)
                   (:some v) (.assoc initial :retry-base-ms v)
                   (:none) initial
@@ -465,24 +465,12 @@
                 jitter $ match (:retry-jitter config)
                   (:some v) (.assoc max-retry :retry-jitter v)
                   (:none) max-retry
-                heartbeat $ match (:heartbeat-timeout-ms config)
-                  (:some v) (.assoc jitter :heartbeat-timeout-ms v)
-                  (:none) jitter
-                opened $ match (:on-open callbacks)
-                  (:some f) (.assoc heartbeat :on-open f)
-                  (:none) heartbeat
-                closed $ match (:on-close callbacks)
-                  (:some f) (.assoc opened :on-close f)
-                  (:none) opened
-                errors $ match (:on-error callbacks)
-                  (:some f) (.assoc closed :on-error f)
-                  (:none) closed
-              match (:on-data callbacks)
-                (:some f) (.assoc errors :on-data f)
-                (:none) errors
+              match (:heartbeat-timeout-ms config)
+                (:some v) (.assoc jitter :heartbeat-timeout-ms v)
+                (:none) jitter
           :examples $ []
           :schema $ quote $ Fn ClientConfig ClientCallbacks
-            -> $ Map Tag Dynamic
+            -> $ Map Tag Number
         'connect-client! $ %{} 'CodeEntry
           :doc "|Starts a new generation and installs stale-event-safe host callbacks."
           :code $ quote $ defn connect-client! (client) (cancel-client-heartbeat! client)
@@ -515,11 +503,7 @@
                         reset! state-ref $ .assoc @state-ref :phase $ WsConnectionPhase :open
                         renew-client-heartbeat! client generation
                         match (:callbacks client)
-                          (:legacy)
-                            match
-                              client-option-callback (:options client) :on-open
-                              (:some callback) (callback event)
-                              (:none) &unit
+                          (:legacy) &unit
                           (:typed callbacks)
                             match (:on-open callbacks)
                               (:some callback) (callback event)
@@ -533,11 +517,7 @@
                           deref $ :on-data client
                           (:some callback)
                             let
-                                class-mapper $ .unwrap-or
-                                  get (:options client) :class-mapper
-                                  {}
-                                parsed $ parse-client-message (.-data event)
-                                  fn (text) (parse-cirru-edn text class-mapper)
+                                parsed $ parse-client-message (.-data event) edn:parse
                               match parsed
                                 (:ok data) (callback data)
                                 (:err message)
@@ -555,11 +535,7 @@
                             explicit-close? $ = (WsConnectionPhase :closing) (:phase current-state)
                           reset! state-ref $ WsClientState :generation generation :phase (WsConnectionPhase :closed) :socket None
                           match (:callbacks client)
-                            (:legacy)
-                              match
-                                client-option-callback (:options client) :on-close
-                                (:some callback) (callback event)
-                                (:none) &unit
+                            (:legacy) &unit
                             (:typed callbacks)
                               match (:on-close callbacks)
                                 (:some callback) (callback event)
@@ -589,7 +565,7 @@
             let
                 state-ref $ ref $ WsClientState :generation 0 :phase (WsConnectionPhase :closed) :socket None
                 on-data-ref $ ref $ assert-type None
-                  Option $ Fn Dynamic (-> Unit) (:features :io :state :js-ffi)
+                  Option $ Fn EdnValue (-> Unit) (:features :io :state :js-ffi)
                 lifecycle-cleanup-ref $ ref $ assert-type None
                   Option $ Fn $ -> Unit
                 retry-base-ms $ match (client-option-number options :retry-base-ms)
@@ -606,16 +582,51 @@
                 heartbeat-timeout-ms $ client-option-number options :heartbeat-timeout-ms
                 heartbeat-lease-ref $ ref $ assert-type None (Option cumulo-util.realtime/HeartbeatLease)
                 heartbeat-timer-ref $ ref $ assert-type None (Option Number)
-                client $ WsClient :state state-ref :url url :options options :callbacks callbacks :on-data on-data-ref :socket-factory socket-factory :lifecycle-cleanup lifecycle-cleanup-ref :retry-state retry-state-ref :reconnect-timer reconnect-timer-ref :heartbeat-timeout-ms heartbeat-timeout-ms :heartbeat-lease heartbeat-lease-ref :heartbeat-timer heartbeat-timer-ref
-              match callbacks
-                (:legacy)
-                  match (client-option-callback options :on-data)
-                    (:some callback)
-                      reset! on-data-ref $ Some $ fn (data)
-                        hint-fn $ Fn Dynamic (-> Unit) (:features :io :state :js-ffi)
-                        callback data
-                        , &unit
-                    (:none) &unit
+                resolved-callbacks $ match callbacks
+                  (:legacy)
+                    let
+                        legacy-on-open $ match (client-option-callback options :on-open)
+                          (:some cb)
+                            let
+                                typed-cb $ js-cast cb $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                              Some $ fn (event)
+                                hint-fn $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                                typed-cb event
+                                , &unit
+                          (:none) None
+                        legacy-on-close $ match (client-option-callback options :on-close)
+                          (:some cb)
+                            let
+                                typed-cb $ js-cast cb $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                              Some $ fn (event)
+                                hint-fn $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                                typed-cb event
+                                , &unit
+                          (:none) None
+                        legacy-on-error $ match (client-option-callback options :on-error)
+                          (:some cb)
+                            let
+                                typed-cb $ js-cast cb $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+                              Some $ fn (err)
+                                hint-fn $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+                                typed-cb err
+                                , &unit
+                          (:none) None
+                        legacy-on-data $ match (client-option-callback options :on-data)
+                          (:some cb)
+                            let
+                                typed-cb $ js-cast cb $ Fn JsValue (-> Unit) (:features :io :state :js-ffi)
+                              Some $ fn (data)
+                                hint-fn $ Fn EdnValue (-> Unit) (:features :io :state :js-ffi)
+                                typed-cb $ js-value:from data
+                                , &unit
+                          (:none) None
+                      ClientCallbackMode :typed $ ClientCallbacks :on-open legacy-on-open :on-close legacy-on-close :on-error legacy-on-error :on-data legacy-on-data
+                  (:typed typed-callbacks) (ClientCallbackMode :typed typed-callbacks)
+                numeric-options $ assert-type ({}) (Map Tag Number)
+                client $ WsClient :state state-ref :url url :options numeric-options :callbacks resolved-callbacks :on-data on-data-ref :socket-factory socket-factory :lifecycle-cleanup lifecycle-cleanup-ref :retry-state retry-state-ref :reconnect-timer reconnect-timer-ref :heartbeat-timeout-ms heartbeat-timeout-ms :heartbeat-lease heartbeat-lease-ref :heartbeat-timer heartbeat-timer-ref
+              match resolved-callbacks
+                (:legacy) &unit
                 (:typed typed-callbacks)
                   reset! on-data-ref $ :on-data typed-callbacks
               connect-client! $ client-state-handle client
@@ -668,12 +679,7 @@
           :doc "|调用已有 on-error 一次并报告是否通知；保留开放宿主错误对象与 callback 的异常传播。"
           :code $ quote $ defn notify-client-error! (client error)
             match (:callbacks client)
-              (:legacy)
-                match
-                  client-option-callback (:options client) :on-error
-                  (:some callback)
-                    do (callback error) true
-                  (:none) false
+              (:legacy) false
               (:typed callbacks)
                 match (:on-error callbacks)
                   (:some callback)
@@ -688,46 +694,46 @@
           :code $ quote $ defn parse-client-message (data decode)
             match (try-decode-map-as data 'String)
               (:ok text)
-                try
-                  Result :ok $ decode text
-                  fn (message) (Result :err "|[ws-edn/message] invalid Cirru EDN")
+                match (decode text)
+                  (:ok payload) (Result :ok payload)
+                  (:err _) (Result :err "|[ws-edn/message] invalid Cirru EDN")
               (:err _)
                 Result :err "|[ws-edn/message] expected a text WebSocket message"
           :examples $ []
           :schema $ quote $ Fn Data
-            Fn String $ -> Payload
+            Fn String $ -> $ Result Payload String
             -> $ Result Payload String
             :generics Data Payload
           :tests $ []
             %{} 'TestEntry (:name |valid-open-payloads)
               :code $ quote $ do
-                assert= (Result :ok nil)
-                  parse-client-message "|do nil" $ fn (text) (parse-cirru-edn text)
-                assert= (Result :ok false)
-                  parse-client-message "|do false" $ fn (text) (parse-cirru-edn text)
                 assert=
-                  Result :ok $ [] 1 2
-                  parse-client-message "|[] 1 2" $ fn (text) (parse-cirru-edn text)
+                  Result :ok $ EdnValue :nil
+                  parse-client-message "|do nil" edn:parse
+                assert=
+                  Result :ok $ EdnValue :bool false
+                  parse-client-message "|do false" edn:parse
+                assert=
+                  Result :ok $ EdnValue :list $ [] (EdnValue :number 1) (EdnValue :number 2)
+                  parse-client-message "|[] 1 2" edn:parse
               :tags $ #{} :message-boundary :unit
             %{} 'TestEntry (:name |rejects-non-text)
               :code $ quote $ do
                 assert=
                   Result :err "|[ws-edn/message] expected a text WebSocket message"
-                  parse-client-message nil $ fn (text) (parse-cirru-edn text)
+                  parse-client-message nil edn:parse
                 assert=
                   Result :err "|[ws-edn/message] expected a text WebSocket message"
-                  parse-client-message 42 $ fn (text) (parse-cirru-edn text)
+                  parse-client-message 42 edn:parse
                 assert=
                   Result :err "|[ws-edn/message] expected a text WebSocket message"
-                  parse-client-message false $ fn (text) (parse-cirru-edn text)
+                  parse-client-message false edn:parse
               :tags $ #{} :message-boundary :unit
             %{} 'TestEntry (:name |rejects-malformed-edn)
-              :code $ quote $ assert= (Result :err "|[ws-edn/message] invalid Cirru EDN")
-                parse-client-message |{ $ fn (text) (parse-cirru-edn text)
+              :code $ quote $ assert= (Result :err "|[ws-edn/message] invalid Cirru EDN") (parse-client-message |{ edn:parse)
               :tags $ #{} :message-boundary :unit
             %{} 'TestEntry (:name |redacts-private-frame)
-              :code $ quote $ assert= (Result :err "|[ws-edn/message] invalid Cirru EDN")
-                parse-client-message "|{} $ :token $ unrecognized-private-token-7f12" $ fn (text) (parse-cirru-edn text)
+              :code $ quote $ assert= (Result :err "|[ws-edn/message] invalid Cirru EDN") (parse-client-message "|{} $ :token $ unrecognized-private-token-7f12" edn:parse)
               :tags $ #{} :message-boundary :unit
         'renew-client-heartbeat! $ %{} 'CodeEntry
           :doc "|Renews an enabled heartbeat lease and closes the current generation after its deadline."
@@ -742,29 +748,34 @@
                       state-ref $ :state client
                       now-ms $ checked-now-ms
                       lease $ heartbeat-lease now-ms timeout-ms
+                      this-timer-ref $ ref $ assert-type None (Option Number)
                       timer $ set-timeout!
                         fn ()
                           match @timer-ref
                             (:some active-timer)
-                              when (identical? active-timer timer) (reset! timer-ref None)
-                                let
-                                    state $ assert-type (deref state-ref) WsClientState
-                                    current-now $ checked-now-ms
-                                  when
-                                    and (generation-current? state generation)
-                                      = (WsConnectionPhase :open) (:phase state)
-                                    match @lease-ref
-                                      (:some current-lease)
-                                        let
-                                            current-lease $ assert-type current-lease 'cumulo-util.realtime/HeartbeatLease
-                                          when (current-lease .expired? current-now)
-                                            match (:socket state)
-                                              (:some socket) (.!close socket)
-                                              (:none) &unit
-                                      (:none) &unit
+                              match @this-timer-ref
+                                (:some expected-timer)
+                                  when (= active-timer expected-timer) (reset! timer-ref None)
+                                    let
+                                        state $ assert-type (deref state-ref) WsClientState
+                                        current-now $ checked-now-ms
+                                      when
+                                        and (generation-current? state generation)
+                                          = (WsConnectionPhase :open) (:phase state)
+                                        match @lease-ref
+                                          (:some current-lease)
+                                            let
+                                                current-lease $ assert-type current-lease 'cumulo-util.realtime/HeartbeatLease
+                                              when (current-lease .expired? current-now)
+                                                match (:socket state)
+                                                  (:some socket) (.!close socket)
+                                                  (:none) &unit
+                                          (:none) &unit
+                                (:none) &unit
                             (:none) &unit
                           , &unit
                         , timeout-ms
+                    reset! this-timer-ref $ Some timer
                     reset! lease-ref $ Some lease
                     reset! timer-ref $ Some timer
                     , &unit
@@ -895,7 +906,7 @@
                     state-handle $ client-state-handle client
                   reset! (:on-data state-handle)
                     Some $ fn (data)
-                      hint-fn $ Fn Dynamic (-> Unit) (:features :state :io :js-ffi)
+                      hint-fn $ Fn EdnValue (-> Unit) (:features :state :io :js-ffi)
                       on-data data
                       , &unit
               (:none) (js/console.warn |Missing-WebSocket-client)
@@ -903,7 +914,7 @@
           :examples $ [] $ quote
             ws-set-on-data! $ fn (data) (println "|New message:" data)
           :schema $ quote $ Fn
-            Fn Dynamic (-> R) (:features :io :js-ffi :state)
+            Fn EdnValue (-> R) (:features :io :js-ffi :state)
             -> Unit
             :generics R
             :features :io :js-ffi :state
@@ -950,7 +961,7 @@
           :code $ quote $ defref *proxied-data-listener None
           :examples $ []
           :schema $ quote $ Ref
-            Option $ Fn String Dynamic $ -> Unit
+            Option $ Fn String EdnValue $ -> Unit
         'NodeDataHost $ %{} 'CodeEntry
           :doc "|Typed string conversion surface for Node ws message payloads."
           :code $ quote $ deftrait NodeDataHost
@@ -1032,7 +1043,7 @@
             :on-open $ Option $ Fn String ws-edn.server/NodeWebSocketHost (-> Unit) (:features :io :js-ffi :state)
             :on-close $ Option $ Fn String Number (-> Unit) (:features :io :js-ffi :state)
             :on-error $ Option $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
-            :on-data $ Option $ Fn String Dynamic (-> Unit) (:features :io :js-ffi :state)
+            :on-data $ Option $ Fn String EdnValue (-> Unit) (:features :io :js-ffi :state)
           :examples $ []
           :schema $ quote StructDef
         'ServerConfig $ %{} 'CodeEntry (:doc |)
@@ -1040,7 +1051,7 @@
             :host $ Option String
             :cert $ Option String
             :key $ Option String
-            :class-mapper $ Map Tag Dynamic
+            :class-mapper $ Map Tag Any
           :examples $ []
           :schema $ quote StructDef
         'log-request-url! $ %{} 'CodeEntry (:doc |)
@@ -1079,15 +1090,17 @@
               match (:on-data callbacks)
                 (:some callback)
                   reset! *proxied-data-listener $ Some $ fn (session-id data)
-                    hint-fn $ Fn String Dynamic $ -> Unit
+                    hint-fn $ Fn String EdnValue $ -> Unit
                     callback session-id data
                     , &unit
                 (:none) (reset! *proxied-data-listener None)
               .on-message socket |message $ fn (raw-data binary?)
                 match @*proxied-data-listener
                   (:some callback)
-                    callback sid $ parse-cirru-edn (node-data-string raw-data)
-                      .unwrap-or (get options :class-mapper) ({})
+                    match
+                      edn:parse $ node-data-string raw-data
+                      (:ok data) (callback sid data)
+                      (:err _) &unit
                   (:none) &unit
                 , &unit
               .on-close socket |close $ fn (code reason)
@@ -1111,10 +1124,9 @@
           :schema $ quote $ Fn NodeWebSocketHost (Map Tag V) ServerCallbacks (-> Unit) (:generics V) (:features :io :js-ffi :state)
         'new-session-id! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn new-session-id! ()
-            match
-              try-decode-map-as (nanoid) 'String
-              (:ok value) value
-              (:err _) (raise |Expected-String-session-id-from-nanoid)
+            let
+                gen-id $ js-cast nanoid $ Fn (-> String) (:features :js-ffi)
+              gen-id
           :examples $ []
           :schema $ quote $ Fn (-> String) (:features :js-ffi)
         'node-data-string $ %{} 'CodeEntry (:doc |)
@@ -1228,36 +1240,19 @@
         'server-typed-options $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn server-typed-options (config callbacks)
             let
-                initial $ assert-type
-                  {} $ :class-mapper $ :class-mapper config
-                  Map Tag Dynamic
+                initial $ assert-type ({}) (Map Tag String)
                 host-options $ match (:host config)
                   (:some v) (.assoc initial :host v)
                   (:none) initial
                 cert-options $ match (:cert config)
                   (:some v) (.assoc host-options :cert v)
                   (:none) host-options
-                base $ match (:key config)
-                  (:some v) (.assoc cert-options :key v)
-                  (:none) cert-options
-                a $ match (:on-listening callbacks)
-                  (:some f) (.assoc base :on-listening f)
-                  (:none) base
-                b $ match (:on-open callbacks)
-                  (:some f) (.assoc a :on-open f)
-                  (:none) a
-                c $ match (:on-close callbacks)
-                  (:some f) (.assoc b :on-close f)
-                  (:none) b
-                d $ match (:on-error callbacks)
-                  (:some f) (.assoc c :on-error f)
-                  (:none) c
-              match (:on-data callbacks)
-                (:some f) (.assoc d :on-data f)
-                (:none) d
+              match (:key config)
+                (:some v) (.assoc cert-options :key v)
+                (:none) cert-options
           :examples $ []
           :schema $ quote $ Fn ServerConfig ServerCallbacks
-            -> $ Map Tag Dynamic
+            -> $ Map Tag String
         'write-health-response! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn write-health-response! (response) (.write-head response 200) (.end response "|WSS Server") &unit
           :examples $ []
@@ -1305,9 +1300,7 @@
         'wss-serve-typed! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn wss-serve-typed! (port options callbacks)
             let
-                initial $ assert-type
-                  {} $ :class-mapper $ :class-mapper options
-                  Map Tag Dynamic
+                initial $ assert-type ({}) (Map Tag String)
                 host-options $ match (:host options)
                   (:some v) (.assoc initial :host v)
                   (:none) initial
@@ -1341,7 +1334,9 @@
                           let
                               ssl-options $ calcit.js/&js-object :key (fs/readFileSync key-file) :cert $ fs/readFileSync cert-file
                               raw-server $ https/createServer ssl-options $ fn (req res)
+                                hint-fn $ Fn JsObject JsObject (-> Unit) (:features :js-ffi)
                                 write-health-response! $ js-cast res 'NodeHttpResponseHost
+                                , &unit
                               server $ js-cast raw-server 'NodeHttpServerHost
                             .on-upgrade server |upgrade $ fn (req res head) (log-request-url! req)
                             .on-error server |error $ fn (error) (log-server-error! error)
@@ -1378,14 +1373,14 @@
           :doc "|Sets the global listener for a String session ID and parsed Cirru EDN payload. The callback return value is ignored."
           :code $ quote $ defn wss-set-on-data! (on-data)
             reset! *proxied-data-listener $ Some $ fn (session-id data)
-              hint-fn $ Fn String Dynamic $ -> Unit
+              hint-fn $ Fn String EdnValue $ -> Unit
               on-data session-id data
               , &unit
             , &unit
           :examples $ [] $ quote
             wss-set-on-data! $ fn (sid data) (println "|New message from" sid : data)
           :schema $ quote $ Fn
-            Fn String Dynamic $ -> R
+            Fn String EdnValue $ -> R
             -> Unit
             :generics R
             :features :state
