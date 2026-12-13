@@ -4,7 +4,14 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CalcitMap, init_tags, invoke_method } from "@calcit/procs";
+import { init_tags } from "../out-page/calcit.core.mjs";
+import { $callMethod as invoke_method } from "../out-page/$runtime.mjs";
+const makeMap = (...pairs) => {
+  const m = new Map();
+  for (let i = 0; i < pairs.length; i += 2) m.set(pairs[i], pairs[i + 1]);
+  return m;
+};
+const ednString = value => ({ __enum: "calcit.core/EdnValue", tag: "string", fields: [value] });
 import {
   client_option_callback,
   client_option_number,
@@ -182,7 +189,7 @@ class FakeSocket {
 const tags = init_tags(["heartbeat-timeout-ms", "on-data"]);
 const sockets = [];
 const received = [];
-const options = new CalcitMap().assoc(tags["on-data"], (data) => {
+const options = makeMap(tags["on-data"], (data) => {
   received.push(data);
 });
 const client = create_client_with_$x_("ws://example.test", options, (url) => {
@@ -190,10 +197,10 @@ const client = create_client_with_$x_("ws://example.test", options, (url) => {
   sockets.push(socket);
   return socket;
 });
-const connected = () => invoke_method("connected?", client);
+const connected = () => invoke_method(client, "connected?");
 
 assert.strictEqual(client_state_handle(client), client);
-for (const invalid of [null, 0, false, new CalcitMap()]) {
+for (const invalid of [null, 0, false, new Map()]) {
   assert.throws(() => install_browser_lifecycle_$x_(invalid),
     /\[ws-edn\] expected a WsClient state handle/);
 }
@@ -206,7 +213,7 @@ sockets[0].onopen({ generation: 1 });
 assert.equal(connected(), true);
 assert.equal(timeouts.size, 0);
 
-invoke_method("reconnect", client);
+invoke_method(client, "reconnect");
 assert.equal(sockets[0].closeCalls, 1);
 assert.equal(sockets.length, 2);
 assert.equal(connected(), false);
@@ -222,16 +229,16 @@ assert.equal(connected(), true);
 sockets[0].onclose({ stale: true });
 assert.equal(connected(), true);
 sockets[1].onmessage({ data: "\ndo |fresh\n" });
-assert.deepEqual(received, ["fresh"]);
+assert.deepEqual(received, [ednString("fresh")]);
 for (const invalid of [null, 42, false, {}, new Uint8Array([1, 2])]) {
   assert.throws(() => sockets[1].onmessage({ data: invalid }), /expected a text WebSocket message/);
 }
-assert.deepEqual(received, ["fresh"]); // Invalid wire frames never reach the application callback.
+assert.deepEqual(received, [ednString("fresh")]); // Invalid wire frames never reach the application callback.
 
 
-invoke_method("send", client, "payload");
+invoke_method(client, "send", "payload");
 assert.equal(sockets[1].sent.length, 1);
-invoke_method("close", client);
+invoke_method(client, "close");
 assert.equal(sockets[1].closeCalls, 1);
 assert.equal(connected(), false);
 sockets[1].onclose({ generation: 2 });
@@ -239,7 +246,7 @@ sockets[1].onclose({ generation: 2 });
 const lifecycleSockets = [];
 const lifecycleClient = create_client_with_$x_(
   "ws://lifecycle.test",
-  new CalcitMap(),
+  new Map(),
   (url) => {
     const socket = new FakeSocket(url);
     lifecycleSockets.push(socket);
@@ -260,7 +267,7 @@ assert.equal(timeouts.size, 0);
 listeners.get("visibilitychange")({});
 assert.equal(lifecycleSockets.length, 2);
 
-invoke_method("close", lifecycleClient);
+invoke_method(lifecycleClient, "close");
 assert.equal(lifecycleSockets[1].closeCalls, 1);
 assert.equal(listeners.size, 0);
 assert.equal(intervals.size, 0);
@@ -268,7 +275,7 @@ assert.equal(intervals.size, 0);
 const retrySockets = [];
 const retryClient = create_client_with_$x_(
   "ws://retry.test",
-  new CalcitMap(),
+  new Map(),
   (url) => {
     const socket = new FakeSocket(url);
     retrySockets.push(socket);
@@ -284,12 +291,12 @@ assert.equal(retrySockets.length, 3);
 retrySockets[2].onopen({ recovered: true });
 retrySockets[2].onclose({ retryAfterReset: true });
 assert.equal([...timeouts.values()][0].delay, 500);
-invoke_method("close", retryClient);
+invoke_method(retryClient, "close");
 assert.equal(timeouts.size, 0);
 
 let nowMs = 1000;
 Date.now = () => nowMs;
-const heartbeatOptions = new CalcitMap().assoc(
+const heartbeatOptions = makeMap(
   tags["heartbeat-timeout-ms"],
   2000,
 );
@@ -320,7 +327,7 @@ assert.equal(runNextTimeout(), 2000);
 assert.equal(heartbeatSockets[0].closeCalls, 1);
 heartbeatSockets[0].onclose({ heartbeatTimeout: true });
 assert.equal(timeouts.size, 1);
-invoke_method("close", heartbeatClient);
+invoke_method(heartbeatClient, "close");
 assert.equal(timeouts.size, 0);
 
 const closeSockets = [];
@@ -335,7 +342,7 @@ const closeClient = create_client_with_$x_(
 );
 closeSockets[0].onopen({ heartbeat: true });
 assert.equal(timeouts.size, 1);
-invoke_method("close", closeClient);
+invoke_method(closeClient, "close");
 assert.equal(closeSockets[0].closeCalls, 1);
 assert.equal(timeouts.size, 0);
 closeSockets[0].onclose({ explicit: true });
@@ -356,23 +363,23 @@ globalThis.WebSocket = class extends FakeSocket {
 try {
   const initial = [];
   const first = ws_connect_$x_("ws://singleton-first.test",
-    new CalcitMap().assoc(tags["on-data"], data => initial.push(data)));
-  assert.equal(invoke_method("connected?", first), false);
+    makeMap(tags["on-data"], data => initial.push(data)));
+  assert.equal(invoke_method(first, "connected?"), false);
   singletonSockets[0].onopen({ singleton: true });
   assert.equal(ws_connected_$q_(), true);
   singletonSockets[0].onmessage({ data: "do |initial" });
   const replacements = [];
   ws_set_on_data_$x_(data => replacements.push(data));
   singletonSockets[0].onmessage({ data: "do |replacement" });
-  assert.deepEqual(initial, ["initial"]);
-  assert.deepEqual(replacements, ["replacement"]);
-  const second = ws_connect_$x_("ws://singleton-second.test", new CalcitMap());
+  assert.deepEqual(initial, [ednString("initial")]);
+  assert.deepEqual(replacements, [ednString("replacement")]);
+  const second = ws_connect_$x_("ws://singleton-second.test", new Map());
   assert.equal(singletonSockets[0].closeCalls, 1);
   assert.equal(ws_connected_$q_(), false);
   singletonSockets[1].onopen({ singleton: true });
-  assert.equal(invoke_method("connected?", second), true);
+  assert.equal(invoke_method(second, "connected?"), true);
   assert.equal(ws_connected_$q_(), true);
-  invoke_method("close", second);
+  invoke_method(second, "close");
   assert.equal(ws_connected_$q_(), false);
   assert.equal(singletonSockets[1].closeCalls, 1);
 } finally {
@@ -389,9 +396,10 @@ const messageSockets = [];
 const messageValues = [];
 const messageErrors = [];
 const messageClient = create_client_with_$x_("ws://message-errors.test",
-  new CalcitMap()
-    .assoc(errorTags["on-data"], value => messageValues.push(value))
-    .assoc(errorTags["on-error"], error => messageErrors.push(error)),
+  makeMap(
+    errorTags["on-data"], value => messageValues.push(value),
+    errorTags["on-error"], error => messageErrors.push(error),
+  ),
   url => {
     const socket = new FakeSocket(url);
     messageSockets.push(socket);
@@ -419,12 +427,12 @@ for (const error of messageErrors) {
 }
 assert.doesNotMatch(messageLogs.join("\n"), /unrecognized-private-token|:token/);
 messageSockets[0].onmessage({ data: "do |after-error" });
-assert.deepEqual(messageValues, ["after-error"]);
-invoke_method("reconnect", messageClient);
+assert.deepEqual(messageValues, [ednString("after-error")]);
+invoke_method(messageClient, "reconnect");
 messageSockets[0].onmessage({ data: "{" });
 messageSockets[0].onmessage({ data: null });
 assert.equal(messageErrors.length, 7);
-assert.deepEqual(messageValues, ["after-error"]);
+assert.deepEqual(messageValues, [ednString("after-error")]);
 messageSockets[1].onopen({});
 const transportError = { type: "error", marker: "transport-identity" };
 console.error = () => {};
@@ -436,45 +444,42 @@ try {
 assert.equal(messageErrors.at(-1), transportError);
 console.error = () => {};
 try {
-  messageSockets[1].onerror(42);
+  assert.throws(() => messageSockets[1].onerror(42), /JS FFI contract violation: client-error expected Object/);
 } finally {
   console.error = previousConsoleError;
 }
-assert.equal(messageErrors.at(-1), 42);
-invoke_method("close", messageClient);
+invoke_method(messageClient, "close");
 
-// The legacy mapper still reaches the parser through the public client path.
-const mapperTags = init_tags(["class-mapper", "Track", "message", "time"]);
-const mapperPrototype = decode_track(new CalcitMap()
-  .assoc(mapperTags.message, "")
-  .assoc(mapperTags.time, ""));
+// Closed EdnValue maps are delivered through the public client path and can be decoded into Track.
+const mapperTags = init_tags(["message", "time"]);
+const decodedTrack = decode_track(makeMap(mapperTags.message, "hello", mapperTags.time, "now"));
+assert.equal(decodedTrack.message, "hello");
+assert.equal(decodedTrack.time, "now");
 let mappedSocket;
 const mappedValues = [];
 const mappedClient = create_client_with_$x_("ws://mapped-message.test",
-  new CalcitMap()
-    .assoc(mapperTags["class-mapper"], new CalcitMap().assoc(mapperTags.Track, mapperPrototype))
-    .assoc(errorTags["on-data"], value => mappedValues.push(value)),
+  makeMap(errorTags["on-data"], value => mappedValues.push(value)),
   url => (mappedSocket = new FakeSocket(url)));
 mappedSocket.onopen({});
-mappedSocket.onmessage({ data: "%{} Track (:message |hello) (:time |now)" });
+mappedSocket.onmessage({ data: "{} (:message |hello) (:time |now)" });
 assert.equal(mappedValues.length, 1);
-assert.equal(mappedValues[0].structRef, Track);
-assert.deepEqual(mappedValues[0].values, ["hello", "now"]);
-invoke_method("close", mappedClient);
+assert.equal(mappedValues[0].tag, "map");
+invoke_method(mappedClient, "close");
 
 const exerciseCallbackFailure = (throwInData) => {
   const original = new Error(throwInData ? "application-failure" : "error-handler-failure");
   let errorCalls = 0;
   let socket;
   const client = create_client_with_$x_("ws://callback-failure.test",
-    new CalcitMap()
-      .assoc(errorTags["on-data"], () => { if (throwInData) throw original; })
-      .assoc(errorTags["on-error"], () => { errorCalls += 1; throw original; }),
+    makeMap(
+      errorTags["on-data"], () => { if (throwInData) throw original; },
+      errorTags["on-error"], () => { errorCalls += 1; throw original; },
+    ),
     url => (socket = new FakeSocket(url)));
   socket.onopen({});
   assert.throws(() => socket.onmessage({ data: throwInData ? "do |ok" : "{" }), error => error === original);
   assert.equal(errorCalls, throwInData ? 0 : 1);
-  invoke_method("close", client);
+  invoke_method(client, "close");
 };
 exerciseCallbackFailure(true);
 exerciseCallbackFailure(false);
@@ -483,14 +488,15 @@ for (const invalidHandler of [null, 42]) {
   let socket;
   let calls = 0;
   const client = create_client_with_$x_("ws://unhandled-message.test",
-    new CalcitMap()
-      .assoc(errorTags["on-data"], () => { calls += 1; })
-      .assoc(errorTags["on-error"], invalidHandler),
+    makeMap(
+      errorTags["on-data"], () => { calls += 1; },
+      errorTags["on-error"], invalidHandler,
+    ),
     url => (socket = new FakeSocket(url)));
   socket.onopen({});
   assert.throws(() => socket.onmessage({ data: privateFrame }), /\[ws-edn\/message\] invalid Cirru EDN/);
   assert.throws(() => socket.onmessage({ data: null }), /expected a text WebSocket message/);
   assert.equal(calls, 0);
-  invoke_method("close", client);
+  invoke_method(client, "close");
 }
 console.log("Checked message notification, privacy, callback identity and stale-generation contracts passed");

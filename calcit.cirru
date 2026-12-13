@@ -1142,26 +1142,51 @@
             ServerCallbacks :on-listening
               match (server-option-callback options :on-listening)
                 (:some callback)
-                  Some $ fn () (callback) &unit
+                  let
+                      typed-cb $ js-cast callback $ Fn (-> Unit) (:features :io :js-ffi :state)
+                    Some $ fn ()
+                      hint-fn $ Fn (-> Unit) (:features :io :js-ffi :state)
+                      typed-cb
+                      , &unit
                 (:none) None
               , :on-open
                 match (server-option-callback options :on-open)
                   (:some callback)
-                    Some $ fn (sid socket) (callback sid socket) &unit
+                    let
+                        typed-cb $ js-cast callback $ Fn String ws-edn.server/NodeWebSocketHost (-> Unit) (:features :io :js-ffi :state)
+                      Some $ fn (sid socket)
+                        hint-fn $ Fn String NodeWebSocketHost (-> Unit) (:features :io :js-ffi :state)
+                        typed-cb sid socket
+                        , &unit
                   (:none) None
                 , :on-close
                   match (server-option-callback options :on-close)
                     (:some callback)
-                      Some $ fn (sid code) (callback sid code) &unit
+                      let
+                          typed-cb $ js-cast callback $ Fn String Number (-> Unit) (:features :io :js-ffi :state)
+                        Some $ fn (sid code)
+                          hint-fn $ Fn String Number (-> Unit) (:features :io :js-ffi :state)
+                          typed-cb sid code
+                          , &unit
                     (:none) None
                   , :on-error
                     match (server-option-callback options :on-error)
                       (:some callback)
-                        Some $ fn (error) (callback error) &unit
+                        let
+                            typed-cb $ js-cast callback $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+                          Some $ fn (error)
+                            hint-fn $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+                            typed-cb error
+                            , &unit
                       (:none) None
                     , :on-data $ match (server-option-callback options :on-data)
                       (:some callback)
-                        Some $ fn (sid data) (callback sid data) &unit
+                        let
+                            typed-cb $ js-cast callback $ Fn String JsValue (-> Unit) (:features :io :js-ffi :state)
+                          Some $ fn (sid data)
+                            hint-fn $ Fn String EdnValue (-> Unit) (:features :io :js-ffi :state)
+                            typed-cb sid $ js-value:from data
+                            , &unit
                       (:none) None
           :examples $ []
           :schema $ quote $ Fn (Map Tag V) (-> ServerCallbacks) (:generics V) (:features :js-ffi)
