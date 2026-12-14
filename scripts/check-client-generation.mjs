@@ -104,7 +104,7 @@ try {
     const snippet = `fn (socket)
   hint-fn $ Fn ws-edn.server/NodeWebSocketHost (-> Unit)
   let
-      connections $ assert-type (ref ({})) $ Ref (Map String ws-edn.server/NodeWebSocketHost) (:open :cache)
+      connections $ assert-type (ref ({})) $ Ref (Map String ws-edn.server/NodeWebSocketHost)
     swap! connections
       fn (current key value) (.assoc current key value)
       , ${key} ${value}
