@@ -98,7 +98,7 @@
           :doc "|Global Ref that stores the WebSocket instance. Used internally to track the current connection."
           :code $ quote $ defref *global-client None
           :examples $ []
-          :schema $ quote $ Ref (Option WsClient)
+          :schema $ quote $ Ref (Option WsClient) (:open :cache)
         'BrowserMessageEventHost $ %{} 'CodeEntry
           :doc "|Typed message-event payload exposed by browser WebSocket callbacks."
           :code $ quote $ deftrait BrowserMessageEventHost (:data 'JsValue)
@@ -146,11 +146,13 @@
             :url String
             :options $ Map Tag Number
             :callbacks ClientCallbackMode
-            :on-data $ Ref $ Option
-              Fn EdnValue (-> Unit) (:features :state :io :js-ffi)
+            :on-data $ Ref
+              Option $ Fn EdnValue (-> Unit) (:features :state :io :js-ffi)
+              :open :cache
             :socket-factory $ Fn String (-> ws-edn.client/BrowserWebSocketHost) (:features :js-ffi)
-            :lifecycle-cleanup $ Ref $ Option
-              Fn $ -> Unit
+            :lifecycle-cleanup $ Ref
+              Option $ Fn $ -> Unit
+              :open :cache
             :retry-state $ Ref cumulo-util.realtime/RetryBackoff
             :reconnect-timer $ Ref $ Option Number
             :heartbeat-timeout-ms $ Option Number
@@ -436,9 +438,11 @@
           :schema $ quote $ Fn WsClient D (-> WsSendOutcome) (:generics D) (:features :js-ffi :state)
         'client-state-handle $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn client-state-handle (value)
-            if (struct? value)
-              if (&struct:matches? value WsClient) value $ raise "|[ws-edn] expected a WsClient state handle"
-              raise "|[ws-edn] expected a WsClient state handle"
+            match (try-struct->map value)
+              (:some _)
+                struct-match value (WsClient client client)
+                  _ _ $ raise "|[ws-edn] expected a WsClient state handle"
+              (:none) (raise "|[ws-edn] expected a WsClient state handle")
           :examples $ []
           :schema $ quote $ Fn ClientInput (-> WsClient) (:generics ClientInput) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |rejects-invalid-handles)
@@ -564,10 +568,14 @@
           :code $ quote $ defn create-client-with-callbacks! (url options callbacks socket-factory)
             let
                 state-ref $ ref $ WsClientState :generation 0 :phase (WsConnectionPhase :closed) :socket None
-                on-data-ref $ ref $ assert-type None
-                  Option $ Fn EdnValue (-> Unit) (:features :io :state :js-ffi)
-                lifecycle-cleanup-ref $ ref $ assert-type None
-                  Option $ Fn $ -> Unit
+                on-data-ref $ assert-type (ref None)
+                  Ref
+                    Option $ Fn EdnValue (-> Unit) (:features :io :state :js-ffi)
+                    :open :cache
+                lifecycle-cleanup-ref $ assert-type (ref None)
+                  Ref
+                    Option $ Fn $ -> Unit
+                    :open :cache
                 retry-base-ms $ match (client-option-number options :retry-base-ms)
                   (:some value) value
                   (:none) 500
@@ -962,6 +970,7 @@
           :examples $ []
           :schema $ quote $ Ref
             Option $ Fn String EdnValue $ -> Unit
+            :open :cache
         'NodeDataHost $ %{} 'CodeEntry
           :doc "|Typed string conversion surface for Node ws message payloads."
           :code $ quote $ deftrait NodeDataHost
