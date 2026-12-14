@@ -426,14 +426,12 @@ StructDef；Enum mapper 则传 EnumDef。以下纯数据示例可由现有 docs 
 let
     Person $ defstruct :Person (:name 'String)
     Status $ defenum :Status (:online) (:offline)
-    prototype $ Person :name |
-    mapper $ {} (:Person prototype) (:Status Status)
     original $ Person :name |中文🌱
-    restored $ parse-cirru-edn (format-cirru-edn original) mapper
+    restored $ parse-cirru-edn-as (format-cirru-edn original) Person
     status $ Status :online
   assert= (struct-definition original) (struct-definition restored)
   assert= original restored
-  assert= status $ parse-cirru-edn (format-cirru-edn status) mapper
+  assert= status $ parse-cirru-edn-as (format-cirru-edn status) Status
 ```
 
 恢复名义定义不等于验证业务字段；开放载荷仍需在所属应用使用 checked decoder。
