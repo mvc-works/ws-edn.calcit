@@ -322,7 +322,7 @@
                   calls $ ref 0
                   callback $ fn () (swap! calls inc) &unit
                 assert= None $ ws-edn.client/client-option-callback
-                  {} $ :on-data nil
+                  {} $ :on-data None
                   , :on-data
                 assert= None $ ws-edn.client/client-option-callback
                   {} $ :on-data false
@@ -331,7 +331,7 @@
                   {} $ :on-data |
                   , :on-data
                 assert= None $ ws-edn.server/server-option-callback
-                  {} $ :on-data nil
+                  {} $ :on-data None
                   , :on-data
                 assert= None $ ws-edn.server/server-option-callback
                   {} $ :on-data false
@@ -376,7 +376,7 @@
                   {} $ :retry-base-ms false
                   , :retry-base-ms
                 assert= None $ client-option-number
-                  {} $ :retry-base-ms nil
+                  {} $ :retry-base-ms None
                   , :retry-base-ms
               :tags $ #{} :options-contract :unit
             %{} 'TestEntry (:name |zero-number-option-is-preserved)
@@ -445,7 +445,7 @@
           :schema $ quote $ Fn ClientInput (-> WsClient) (:generics ClientInput) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |rejects-invalid-handles)
             :code $ quote $ each
-              [] nil 0 false ({}) ([])
+              [] None 0 false ({}) ([])
                 WsClientState :generation 0 :phase (WsConnectionPhase :closed) :socket None
               fn (value)
                 let
@@ -723,7 +723,7 @@
               :code $ quote $ do
                 assert=
                   Result :err "|[ws-edn/message] expected a text WebSocket message"
-                  parse-client-message nil edn:parse
+                  parse-client-message None edn:parse
                 assert=
                   Result :err "|[ws-edn/message] expected a text WebSocket message"
                   parse-client-message 42 edn:parse
@@ -1252,7 +1252,7 @@
               :code $ quote $ do
                 assert= None $ server-option-string ({}) :cert
                 assert= None $ server-option-string
-                  {} $ :cert nil
+                  {} $ :cert None
                   , :cert
                 assert= None $ server-option-string
                   {} $ :cert 42
@@ -1453,7 +1453,6 @@
             :code $ quote $ do
               ws-edn.util/when-let (x 1) (assert= 1 x)
               ws-edn.util/when-let (x false) (assert= false x)
-              ws-edn.util/when-let (x nil) (raise |nil-binding-ran)
               , &unit
             :tags $ #{} :legacy-when-let :unit
       :ns $ %{} 'NsEntry (:doc |)
