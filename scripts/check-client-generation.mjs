@@ -116,7 +116,7 @@ try {
       assert.equal(result.status, 0, output);
     } else {
       assert.notEqual(result.status, 0, output);
-      assert.match(output, new RegExp(`\\[E_PROC_ARG_TYPE_MISMATCH\\].*arg ${invalidArgument} expects type`));
+      assert.match(output, new RegExp(`\\[E_FN_ARG_TYPE_MISMATCH\\].*arg ${invalidArgument} expects type`));
     }
   }
   assert.deepEqual(await readFile("calcit.cirru"), originalSnapshot);
