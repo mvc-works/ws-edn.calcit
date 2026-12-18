@@ -443,17 +443,26 @@
               (:none) (raise "|[ws-edn] expected a WsClient state handle")
           :examples $ []
           :schema $ quote $ Fn ClientInput (-> WsClient) (:generics ClientInput) (:open :decode)
-          :tests $ [] $ %{} 'TestEntry (:name |rejects-invalid-handles)
-            :code $ quote $ each
-              [] None 0 false ({}) ([])
+          :tests $ []
+            %{} 'TestEntry (:expect-trap "|[ws-edn] expected a WsClient state handle") (:name |rejects-invalid-handles)
+              :code $ quote $ client-state-handle None
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap "|[ws-edn] expected a WsClient state handle") (:name |rejects-invalid-handle-number)
+              :code $ quote $ client-state-handle 0
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap "|[ws-edn] expected a WsClient state handle") (:name |rejects-invalid-handle-bool)
+              :code $ quote $ client-state-handle false
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap "|[ws-edn] expected a WsClient state handle") (:name |rejects-invalid-handle-map)
+              :code $ quote $ client-state-handle ({})
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap "|[ws-edn] expected a WsClient state handle") (:name |rejects-invalid-handle-list)
+              :code $ quote $ client-state-handle ([])
+              :tags $ #{} :regression :unit
+            %{} 'TestEntry (:expect-trap "|[ws-edn] expected a WsClient state handle") (:name |rejects-invalid-handle-state)
+              :code $ quote $ client-state-handle
                 WsClientState :generation 0 :phase (WsConnectionPhase :closed) :socket None
-              fn (value)
-                let
-                    rejected? $ ref false
-                  try (client-state-handle value)
-                    fn (error) (assert= "|[ws-edn] expected a WsClient state handle" error) (reset! rejected? true)
-                  assert |invalid-handle-rejected $ deref rejected?
-            :tags $ #{} :regression :unit
+              :tags $ #{} :regression :unit
         'client-typed-options $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn client-typed-options (config callbacks)
             let
