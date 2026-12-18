@@ -18,7 +18,7 @@
           :code $ quote $ defn main! () (println |start) (calcit.js/load-console-formatter!)
             let
                 on-open $ fn (event)
-                  hint-fn $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                  fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
                   println |open
                   ws-send! $ : test
                   , &unit
@@ -41,7 +41,7 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             ws-set-on-data! $ fn (data)
-              hint-fn $ Fn T (-> Unit) (:generics T) (:features :io)
+              fn-type $ Fn T (-> Unit) (:generics T) (:features :io)
               println "|reloaded 8:" data
             println |reload
           :examples $ []
@@ -59,7 +59,7 @@
             let
                 on-listening $ fn () (println "|server listening") &unit
                 on-open $ fn (sid socket)
-                  hint-fn $ Fn String ws-edn.server/NodeWebSocketHost (-> Unit) (:features :js-ffi)
+                  fn-type $ Fn String ws-edn.server/NodeWebSocketHost (-> Unit) (:features :js-ffi)
                   println |opened sid
                   wss-send! sid $ : op "|initial message"
                   , &unit
@@ -72,7 +72,7 @@
             js/setInterval
               fn () (println |heartbeat)
                 wss-each! $ fn (sid socket)
-                  hint-fn $ Fn String ws-edn.server/NodeWebSocketHost (-> Unit) (:features :js-ffi)
+                  fn-type $ Fn String ws-edn.server/NodeWebSocketHost (-> Unit) (:features :js-ffi)
                   js/console.log sid
                   wss-send! sid $ : message "|event 2s"
                   wss-send! sid $ Track :message "|from server" :time $ current-iso-time!
@@ -495,7 +495,7 @@
                   reset! state-ref $ WsClientState :generation generation :phase (WsConnectionPhase :connecting) :socket $ Some socket
                   calcit.js/set! (.-onopen socket)
                     fn (event)
-                      hint-fn $ Fn js-ffi.browser/EventHost $ -> Unit
+                      fn-type $ Fn js-ffi.browser/EventHost $ -> Unit
                       when (generation-current? @state-ref generation) (cancel-client-reconnect! client)
                         let
                             retry-state $ assert-type
@@ -513,7 +513,7 @@
                       , &unit
                   calcit.js/set! (.-onmessage socket)
                     fn (event)
-                      hint-fn $ Fn BrowserMessageEventHost $ -> Unit
+                      fn-type $ Fn BrowserMessageEventHost $ -> Unit
                       when (generation-current? @state-ref generation) (renew-client-heartbeat! client generation)
                         match
                           deref $ :on-data client
@@ -530,7 +530,7 @@
                       , &unit
                   calcit.js/set! (.-onclose socket)
                     fn (event)
-                      hint-fn $ Fn js-ffi.browser/EventHost $ -> Unit
+                      fn-type $ Fn js-ffi.browser/EventHost $ -> Unit
                       when (generation-current? @state-ref generation) (cancel-client-heartbeat! client)
                         let
                             current-state $ assert-type (deref state-ref) WsClientState
@@ -546,7 +546,7 @@
                       , &unit
                   calcit.js/set! (.-onerror socket)
                     fn (error)
-                      hint-fn $ Fn js-ffi.browser/EventHost $ -> Unit
+                      fn-type $ Fn js-ffi.browser/EventHost $ -> Unit
                       when (generation-current? @state-ref generation) (js/console.error |Failed-to-establish-WebSocket-connection error) (notify-client-error! client error)
                       , &unit
                   , &unit
@@ -592,7 +592,7 @@
                             let
                                 typed-cb $ js-cast cb $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
                               Some $ fn (event)
-                                hint-fn $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                                fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
                                 typed-cb event
                                 , &unit
                           (:none) None
@@ -601,7 +601,7 @@
                             let
                                 typed-cb $ js-cast cb $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
                               Some $ fn (event)
-                                hint-fn $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                                fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
                                 typed-cb event
                                 , &unit
                           (:none) None
@@ -610,7 +610,7 @@
                             let
                                 typed-cb $ js-cast cb $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
                               Some $ fn (err)
-                                hint-fn $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+                                fn-type $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
                                 typed-cb err
                                 , &unit
                           (:none) None
@@ -619,7 +619,7 @@
                             let
                                 typed-cb $ js-cast cb $ Fn JsValue (-> Unit) (:features :io :state :js-ffi)
                               Some $ fn (data)
-                                hint-fn $ Fn EdnValue (-> Unit) (:features :io :state :js-ffi)
+                                fn-type $ Fn EdnValue (-> Unit) (:features :io :state :js-ffi)
                                 typed-cb $ js-value:from data
                                 , &unit
                           (:none) None
@@ -908,7 +908,7 @@
                     state-handle $ client-state-handle client
                   reset! (:on-data state-handle)
                     Some $ fn (data)
-                      hint-fn $ Fn EdnValue (-> Unit) (:features :state :io :js-ffi)
+                      fn-type $ Fn EdnValue (-> Unit) (:features :state :io :js-ffi)
                       on-data data
                       , &unit
               (:none) (js/console.warn |Missing-WebSocket-client)
@@ -1092,7 +1092,7 @@
               match (:on-data callbacks)
                 (:some callback)
                   reset! *proxied-data-listener $ Some $ fn (session-id data)
-                    hint-fn $ Fn String EdnValue $ -> Unit
+                    fn-type $ Fn String EdnValue $ -> Unit
                     callback session-id data
                     , &unit
                 (:none) (reset! *proxied-data-listener None)
@@ -1147,7 +1147,7 @@
                   let
                       typed-cb $ js-cast callback $ Fn (-> Unit) (:features :io :js-ffi :state)
                     Some $ fn ()
-                      hint-fn $ Fn (-> Unit) (:features :io :js-ffi :state)
+                      fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
                       typed-cb
                       , &unit
                 (:none) None
@@ -1157,7 +1157,7 @@
                     let
                         typed-cb $ js-cast callback $ Fn String ws-edn.server/NodeWebSocketHost (-> Unit) (:features :io :js-ffi :state)
                       Some $ fn (sid socket)
-                        hint-fn $ Fn String NodeWebSocketHost (-> Unit) (:features :io :js-ffi :state)
+                        fn-type $ Fn String NodeWebSocketHost (-> Unit) (:features :io :js-ffi :state)
                         typed-cb sid socket
                         , &unit
                   (:none) None
@@ -1167,7 +1167,7 @@
                       let
                           typed-cb $ js-cast callback $ Fn String Number (-> Unit) (:features :io :js-ffi :state)
                         Some $ fn (sid code)
-                          hint-fn $ Fn String Number (-> Unit) (:features :io :js-ffi :state)
+                          fn-type $ Fn String Number (-> Unit) (:features :io :js-ffi :state)
                           typed-cb sid code
                           , &unit
                     (:none) None
@@ -1177,7 +1177,7 @@
                         let
                             typed-cb $ js-cast callback $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
                           Some $ fn (error)
-                            hint-fn $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
+                            fn-type $ Fn JsObject (-> Unit) (:features :io :js-ffi :state)
                             typed-cb error
                             , &unit
                       (:none) None
@@ -1186,7 +1186,7 @@
                         let
                             typed-cb $ js-cast callback $ Fn String JsValue (-> Unit) (:features :io :js-ffi :state)
                           Some $ fn (sid data)
-                            hint-fn $ Fn String EdnValue (-> Unit) (:features :io :js-ffi :state)
+                            fn-type $ Fn String EdnValue (-> Unit) (:features :io :js-ffi :state)
                             typed-cb sid $ js-value:from data
                             , &unit
                       (:none) None
@@ -1361,7 +1361,7 @@
                           let
                               ssl-options $ calcit.js/&js-object :key (fs/readFileSync key-file) :cert $ fs/readFileSync cert-file
                               raw-server $ https/createServer ssl-options $ fn (req res)
-                                hint-fn $ Fn JsObject JsObject (-> Unit) (:features :js-ffi)
+                                fn-type $ Fn JsObject JsObject (-> Unit) (:features :js-ffi)
                                 write-health-response! $ js-cast res 'NodeHttpResponseHost
                                 , &unit
                               server $ js-cast raw-server 'NodeHttpServerHost
@@ -1400,7 +1400,7 @@
           :doc "|Sets the global listener for a String session ID and parsed Cirru EDN payload. The callback return value is ignored."
           :code $ quote $ defn wss-set-on-data! (on-data)
             reset! *proxied-data-listener $ Some $ fn (session-id data)
-              hint-fn $ Fn String EdnValue $ -> Unit
+              fn-type $ Fn String EdnValue $ -> Unit
               on-data session-id data
               , &unit
             , &unit
