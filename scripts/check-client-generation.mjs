@@ -102,7 +102,7 @@ try {
     ["|sid", "|not-a-socket", 3],
   ]) {
     const snippet = `fn (socket)
-  hint-fn $ Fn ws-edn.server/NodeWebSocketHost (-> Unit)
+  fn-type $ Fn ws-edn.server/NodeWebSocketHost (-> Unit)
   let
       connections $ assert-type (ref ({})) $ Ref (Map String ws-edn.server/NodeWebSocketHost)
     swap! connections
@@ -143,10 +143,18 @@ Object.defineProperty(globalThis, "navigator", {
   value: { onLine: true },
 });
 globalThis.window = {
+  innerWidth: 1024,
+  innerHeight: 768,
+  devicePixelRatio: 1,
+  document: globalThis.document,
+  onbeforeunload: () => undefined,
+  matchMedia: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
   addEventListener: (name, listener) => listeners.set(name, listener),
   removeEventListener: (name, listener) => {
     if (listeners.get(name) === listener) listeners.delete(name);
   },
+  postMessage: () => undefined,
+  open: () => null,
 };
 globalThis.setInterval = (callback, interval) => {
   const id = nextTimer++;
